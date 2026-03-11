@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.database import get_db
 from src.models import Todo, User
 from src.schemas import (
+    LoginRequest,
     TodoCreate,
     TodoUpdate,
     TodoResponse,
@@ -12,7 +13,7 @@ from src.schemas import (
     UserUpdate,
     UserResponse,
 )
-from src.utils import hash_password, send_verification_mail
+from src.utils import hash_password, send_verification_mail, verify_password
 
 
 auth_router = APIRouter(tags=["Auth"])
@@ -29,6 +30,23 @@ async def user_registration(user: UserCreate, db: AsyncSession = Depends(get_db)
     await db.refresh(db_user)
     await send_verification_mail(db_user.email)
     return {"message": "User registered, please verify your account, email sent"}
+
+
+@auth_router.post("/login", response_model=UserResponse)
+async def login(credentials: LoginRequest, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(User).where(User.username == credentials.username))
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid username or password",
+        )
+    if not verify_password(credentials.password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid username or password",
+        )
+    return user
 
 
 @user_router.post(

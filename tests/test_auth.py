@@ -27,3 +27,34 @@ async def test_registration(test_db, client, sample_user, mocker):
 async def test_verification_mail(sample_user):
     email = sample_user["email"]
     assert await send_verification_mail(email) is None
+
+
+async def test_login_success(client, test_user):
+    response = await client.post(
+        "/login",
+        json={"username": test_user.username, "password": "test"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["username"] == test_user.username
+    assert data["email"] == test_user.email
+    assert data["id"] == test_user.id
+    assert "hashed_password" not in data
+
+
+async def test_login_wrong_password(client, test_user):
+    response = await client.post(
+        "/login",
+        json={"username": test_user.username, "password": "wrongpassword"},
+    )
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid username or password"
+
+
+async def test_login_user_not_found(client):
+    response = await client.post(
+        "/login",
+        json={"username": "nonexistent", "password": "test"},
+    )
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid username or password"
